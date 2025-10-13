@@ -1,24 +1,16 @@
-# Logs
-logs
-*.log
+# Node
+node_modules/
+dist/
+
+# Entornos (no subir secretos reales)
+.env*
+!.env.local.example   # <- EXCEPCIÓN: sí subimos el ejemplo
+
+# Logs y temporales
 npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
 pnpm-debug.log*
-lerna-debug.log*
-
-node_modules
-dist
-dist-ssr
-*.local
-
-# Editor directories and files
-.vscode/*
-!.vscode/extensions.json
-.idea
 .DS_Store
-*.suo
-*.ntvs*
-*.njsproj
-*.sln
-*.sw?
+*.tmp
+

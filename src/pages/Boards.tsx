@@ -1,67 +1,88 @@
 // src/pages/Boards.tsx
+import { useEffect, useState } from "react";
+import { useNavigate } from "react-router-dom";
+import { auth } from "../lib/firebase";
 
-import React from 'react';
-import { useNavigate } from 'react-router-dom';
-import Header from '../components/Header'; 
-
-const Boards: React.FC = () => {
+// 👇 funciones y type en imports separados
+import { createBoardWithDefaultLists, listenBoardsByOwner } from "../lib/boards";
+import type { Board } from "../lib/boards";
+export default function Boards() {
   const navigate = useNavigate();
-  
-  const [boardName, setBoardName] = React.useState('');
 
-  const handleCreateBoard = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!boardName.trim()) return;
+  const [uid, setUid] = useState<string | null>(null);
+  const [boards, setBoards] = useState<Board[]>([]);
+  const [name, setName] = useState("");
+  const [loading, setLoading] = useState(false);
+  const [err, setErr] = useState("");
 
-    // Simulación de navegación a un ID de tablero recién creado
-    const newBoardId = Math.random().toString(36).substring(2, 9); 
-    
-    alert(`Tablero "${boardName}" creado. Navegando a /board/${newBoardId}`);
-    navigate(`/board/${newBoardId}`); 
+  // Espera a que tengamos el usuario listo
+  useEffect(() => {
+    const unsub = auth.onAuthStateChanged((u) => {
+      setUid(u?.uid ?? null);
+    });
+    return () => unsub();
+  }, []);
+
+  // Suscripción en vivo a los tableros del usuario
+  useEffect(() => {
+    if (!uid) return;
+    const unsub = listenBoardsByOwner(uid, setBoards);
+    return () => unsub();
+  }, [uid]);
+
+  const createBoard = async () => {
+    if (!uid || !name.trim()) return;
+    setErr("");
+    setLoading(true);
+    try {
+      const boardId = await createBoardWithDefaultLists(uid, name.trim());
+      setName("");
+      navigate(`/board/${boardId}`);
+    } catch (e: any) {
+      setErr(e?.message ?? "Error creando el tablero");
+    } finally {
+      setLoading(false);
+    }
   };
-  
+
+  if (!uid) {
+    return <div style={{ padding: 24 }}>Cargando usuario…</div>;
+  }
+
   return (
-    <> {/* <-- Abre el React Fragment */}
-      <Header /> {/* <-- Añade el componente Header */}
-      
-      <div className="page-container">
-        {/* Título y contenido principal de la página */}
-        <h1 style={{ color: '#172b4d' }}>Tableros del Equipo</h1>
-        
-        {/* Formulario para Crear Tablero */}
-        <form onSubmit={handleCreateBoard} style={{ 
-          marginBottom: '30px', 
-          backgroundColor: 'white', 
-          padding: '20px', 
-          borderRadius: '8px', 
-          boxShadow: '0 1px 3px rgba(9, 30, 66, 0.25)' 
-        }}>
-          <h3 style={{ marginTop: 0 }}>Crear un Tablero Nuevo</h3>
-          <input 
-            type="text"
+    <div style={{ padding: 24, maxWidth: 900, margin: "0 auto" }}>
+      <h1>Tableros del Equipo</h1>
+
+      <div style={{ margin: "16px 0", border: "1px solid #eee", padding: 16, borderRadius: 8 }}>
+        <h3>Crear un Tablero Nuevo</h3>
+        <div style={{ display: "flex", gap: 8 }}>
+          <input
             placeholder="Nombre del nuevo tablero"
-            value={boardName}
-            onChange={(e) => setBoardName(e.target.value)}
-            required
-            style={{ padding: '10px', marginRight: '15px', width: '300px', border: '1px solid #ccc', borderRadius: '4px' }}
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            style={{ flex: 1 }}
           />
-          <button type="submit" disabled={!boardName.trim()} style={{ padding: '10px 20px', backgroundColor: '#5aac44', color: 'white', border: 'none', borderRadius: '4px', cursor: 'pointer' }}>
-            Crear
+          <button onClick={createBoard} disabled={!name.trim() || loading}>
+            {loading ? "Creando…" : "Crear"}
           </button>
-        </form>
-
-        {/* Simulación de lista de tableros existentes */}
-        <h2>Mis Tableros</h2>
-        <p style={{ color: '#5e6c84' }}>Haz clic para ver la vista de tu tablero:</p>
-        <button onClick={() => navigate('/board/demo-123')}
-          style={{ padding: '10px', backgroundColor: '#007bff', color: 'white', border: 'none', borderRadius: '4px', cursor: 'pointer' }}
-        >
-          Ver Tablero de Demostración (ID: demo-123)
-        </button>
-
+        </div>
+        {err && <p style={{ color: "crimson" }}>{err}</p>}
       </div>
-    </>
-  );
-};
 
-export default Boards;
+      <h3>Mis Tableros</h3>
+      {boards.length === 0 && <p>Aún no tienes tableros. ¡Crea el primero!</p>}
+
+      <div style={{ display: "grid", gap: 8 }}>
+        {boards.map((b) => (
+          <button
+            key={b.id}
+            onClick={() => navigate(`/board/${b.id}`)}
+            style={{ textAlign: "left", padding: 12 }}
+          >
+            {b.name} <small style={{ opacity: 0.6 }}>({b.id})</small>
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
